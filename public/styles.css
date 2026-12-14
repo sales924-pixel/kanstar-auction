@@ -306,3 +306,22 @@ th{color:var(--muted);font-weight:700}
 .bid-row-item .det{color:var(--muted);font-size:.78rem;margin-top:2px}
 .bids-pop .pop-foot{margin-top:10px;text-align:right}
 @media(max-width:560px){.bids-fab{bottom:84px;right:12px;padding:8px 12px;font-size:.85rem}.bids-pop{right:12px;bottom:140px}main{padding-bottom:120px}}
+
+/* ---- week-1 fixes (2026-12-14) ---- */
+/* 1) Narrow screens: the floating My Bids button/popup must never cover a
+   bid form. (The hide rule near the top of this file loses the cascade to
+   the .bids-fab base rule defined later, so it is repeated here, after
+   every .bids-fab/.bids-pop definition.) My Bids lives in the top nav at
+   these widths, with its live-bid badge on the nav link. */
+@media(max-width:760px){.bids-fab,.bids-pop{display:none}}
+/* 3) Fee display: pickup price vs shipped total, on cards and detail. */
+.fee-line{display:flex;justify-content:space-between;gap:8px;font-size:.78rem;color:var(--muted)}
+.fee-line .fee-ship{color:var(--gold);font-weight:700;text-align:right}
+.fee-box{margin-top:10px}
+.fee-box .kv:last-child{border-bottom:0}
+/* 4) Compact rules strip next to bid forms. */
+.rules-strip{background:var(--bg2);border:1px solid var(--line);border-left:3px solid var(--gold);border-radius:10px;padding:10px 12px;font-size:.85rem;line-height:1.55;color:var(--text);margin:12px 0 14px}
+/* 2) Cross-zone search results. */
+.search-counts{font-size:.95rem}
+.search-counts strong{color:var(--gold)}
+.search-sec-h{margin:20px 0 10px;font-size:1.05rem}
