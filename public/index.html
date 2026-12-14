@@ -42,7 +42,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kanstar">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/styles.css?v=39">
+<link rel="stylesheet" href="/styles.css?v=40">
 <link rel="apple-touch-icon" href="/icons/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔨</text></svg>">
@@ -55,7 +55,7 @@
   </a>
   <nav class="main-nav">
     <a href="#/" data-nav="home" data-i18n="nav_all">All Lots</a>
-    <a href="#/my-bids" data-nav="mybids" data-i18n="nav_my">My Bids</a>
+    <a href="#/my-bids" data-nav="mybids"><span data-i18n="nav_my">My Bids</span><span class="badge" id="nav-bids-badge" hidden></span></a>
     <a href="#/rules" data-nav="rules" data-i18n="nav_rules">Rules</a>
     <a href="#/my-messages" data-nav="mymsg" data-i18n="nav_msg">My Messages</a>
   </nav>
@@ -98,6 +98,6 @@
 </footer>
 
 <div id="toast" class="toast" hidden></div>
-<script src="/app.js?v=39"></script>
+<script src="/app.js?v=40"></script>
 </body>
 </html>
