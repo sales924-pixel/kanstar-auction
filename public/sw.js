@@ -1,11 +1,11 @@
 /* Kanstar Daily Auction — minimal service worker.
    Static shell: cache-first. API: network-first (never serve stale lots/bids). */
-const CACHE = 'kanstar-static-v39';
+const CACHE = 'kanstar-static-v40';
 const SHELL = [
   '/',
   '/index.html',
-  '/styles.css?v=39',
-  '/app.js?v=39',
+  '/styles.css?v=40',
+  '/app.js?v=40',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
