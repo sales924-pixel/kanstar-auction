@@ -1019,6 +1019,21 @@ const server = http.createServer(async (req, res) => {
       return res.end(html);
     }
 
+    /* --------------------- SEO: robots.txt / sitemap -------------------- */
+    if (p === '/robots.txt' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+      return res.end(`User-agent: *\nAllow: /\n\nSitemap: ${SITE_URL}/sitemap.xml\n`);
+    }
+    if (p === '/sitemap.xml' && req.method === 'GET') {
+      // Homepage plus every public lot page (active + ended; removed and
+      // cancelled lots are excluded, matching the /lot/:id handler).
+      const rows = db.prepare("SELECT id FROM lots WHERE status IN ('active','ended') ORDER BY id ASC").all();
+      const urls = [`${SITE_URL}/`, ...rows.map((r) => `${SITE_URL}/lot/${r.id}`)];
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${u}</loc></url>`).join('\n')}\n</urlset>\n`;
+      res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+      return res.end(xml);
+    }
+
     /* ---------------------------- static ----------------------------- */
     if (p.startsWith('/uploads/')) { // seller uploads are served from the data disk
       const up = path.normalize(path.join(UPLOADS_DIR, p.slice('/uploads/'.length)));
