@@ -83,6 +83,10 @@ const I18N = {
     ends_soon: 'Ending soon', new_today: 'New today', per_lot_time: 'Each lot runs on its own 24-hour clock.',
     install_title: 'Get the Kanstar app', install_sub: 'Add Kanstar to your home screen for faster bidding.',
     install_app: 'Install app', install_ios: 'On iPhone: tap Share, then “Add to Home Screen”.',
+    search_results_h: 'Search results', search_local: 'Local Zone', search_overseas: 'Overseas Zone',
+    fee_pickup: 'Pickup', fee_pickup_at: 'Pickup in Montebello', fee_shipped: 'Shipped total',
+    fee_free_ship: 'free shipping', fee_incl_ship: 'incl. $5 shipping',
+    rules_strip: '📋 How it works: bid with your name + email · if you win, we email you a payment link · pay within 30 minutes of opening the link · free pickup in Montebello · free shipping on wins of $30+ (under $30: +$5) · CA sales tax 9.5% at checkout.',
   },
   es: {
     brand_sub: 'SUBASTA DIARIA', nav_all: 'Todos los lotes', nav_my: 'Mis ofertas', nav_rules: 'Reglas', nav_msg: 'Mis mensajes',
@@ -165,6 +169,10 @@ const I18N = {
     ends_soon: 'Termina pronto', new_today: 'Nuevo hoy', per_lot_time: 'Cada lote corre con su propio reloj de 24 horas.',
     install_title: 'Instala la app de Kanstar', install_sub: 'Agrega Kanstar a tu pantalla de inicio para ofertar más rápido.',
     install_app: 'Instalar la app', install_ios: 'En iPhone: toca Compartir y luego «Añadir a pantalla de inicio».',
+    search_results_h: 'Resultados de búsqueda', search_local: 'Zona Local', search_overseas: 'Zona Internacional',
+    fee_pickup: 'Recogida', fee_pickup_at: 'Recogida en Montebello', fee_shipped: 'Total con envío',
+    fee_free_ship: 'envío gratis', fee_incl_ship: 'incluye $5 de envío',
+    rules_strip: '📋 Cómo funciona: puja con tu nombre y correo · si ganas, te enviamos un enlace de pago por correo · paga dentro de los 30 minutos tras abrir el enlace · recogida gratis en Montebello · envío gratis en premios de $30+ (menos de $30: +$5) · impuesto de CA del 9.5% al pagar.',
   },
 };
 let lang = localStorage.getItem('kda_lang') || 'en';
@@ -236,6 +244,8 @@ const setIdentity = (name, email) => localStorage.setItem('kda_bidder', JSON.str
 /* --------------------- home zone tabs (Local / Overseas / Flash) ----- */
 let homeZone = 'local';
 const ZONE_HASH = { '#local': 'local', '#overseas': 'overseas', '#flash': 'flash' };
+/* Hash that returns to the home view the visitor came from (zone kept). */
+const homeHash = () => (homeZone === 'local' ? '#/' : '#' + homeZone);
 /* The tab bar is sticky under the sticky header; feed it the header's real
    height (the header wraps on narrow screens) so it never overlaps content. */
 function syncHeaderH() {
@@ -306,6 +316,11 @@ async function updateBidsFab() {
     const n = data ? myLiveBids(data).length : 0;
     badge.style.display = n ? '' : 'none';
     badge.textContent = n;
+    /* The same live-bid count also rides on the top-nav "My Bids" link —
+       that is where narrow screens keep it (the floating button is hidden
+       there so it can never cover a bid form). */
+    const navBadge = document.getElementById('nav-bids-badge');
+    if (navBadge) { navBadge.hidden = !n; navBadge.textContent = n; }
   } catch { /* floating window is best-effort */ }
 }
 function refreshBidsWidget() { bidsFabData = null; updateBidsFab(); }
@@ -391,6 +406,17 @@ function countbar(lot) {
     <div class="fill" style="width:${pct}%"></div><div class="txt">${left > 0 ? `${fmtLeft(left)} · ${pct.toFixed(0)}%` : t('ended')}</div></div>`;
 }
 
+/* Fee display helpers (display only — mirrors the server's shipping rule:
+   free at/above a $30 winning bid, otherwise +$5; pickup is always free.
+   Actual totals are still computed by /api/checkout/quote at checkout.) */
+const shipFeeCents = (lot) => (lot.current_cents >= 3000 ? 0 : 500);
+const shipTotalCents = (lot) => lot.current_cents + shipFeeCents(lot);
+function feeLineHtml(lot) {
+  return `<div class="fee-line"><span>📍 ${t('fee_pickup')} ${fmt(lot.current_cents)}</span><span class="fee-ship">🚚 ${t('fee_shipped')} ${fmt(shipTotalCents(lot))}${shipFeeCents(lot) === 0 ? ` · ${t('fee_free_ship')}` : ''}</span></div>`;
+}
+/* Compact bidding/payment rules strip shown next to bid forms. */
+function rulesStripHtml() { return `<div class="rules-strip">${t('rules_strip')}</div>`; }
+
 /* Bid-amount validation for the text amount inputs (card quick-bid + lot
    detail). Mirrors the old type=number min/step blocking plus the server
    ladder: minCents is the next allowed bid; valid amounts sit on the $0.50
@@ -425,6 +451,7 @@ function lotCard(lot) {
       <div class="price-row"><span class="price">${fmt(lot.current_cents)}</span>${lot.retail_cents ? `<span class="retail">${fmt(lot.retail_cents)}</span>` : ''}</div>
       <div class="meta"><span>${lot.bid_count > 0 ? `${t('current_bid')} · ${lot.bid_count >= 3 ? '🔥 ' : ''}${lot.bid_count} ${lot.bid_count === 1 ? t('bid') : t('bids')}` : `${t('starting_bid')} · ${t('first_bid')}`}</span>
       <span class="${ended ? 'ended-tag' : ''}" data-ends="${lot.ends_at}">${ended ? t('ended') : fmtLeft(lot.ends_at - nowMs())}</span></div>
+      ${feeLineHtml(lot)}
       <div class="sub">${esc(lot.subtitle)}</div>
       ${ended ? '' : `<form class="qb-form" data-lot="${lot.id}">
         ${me ? '' : `<input class="q-name" placeholder="${t('name')}" aria-label="${t('name')}" autocomplete="name" required>
@@ -506,8 +533,23 @@ function bindMoreButtons() {
     refreshHomeGrids();
   }));
 }
+/* Cross-zone search results: with a query active, the home page searches
+   the Local and Overseas zones together (category filters do not apply)
+   and shows the match count for each zone above its grid. */
+function searchResultsHtml() {
+  const local = homeFilterSort(homeLotsCache.filter((l) => l.zone === 'main' && l.status === 'active'));
+  const over = homeFilterSort(homeLotsCache.filter((l) => l.zone === 'overseas' && l.status === 'active'));
+  return `<h2 class="zone-title"><span class="dot"></span>${t('search_results_h')}</h2>
+  <p class="note search-counts">📍 ${t('search_local')}: <strong>${local.length}</strong> · 🌏 ${t('search_overseas')}: <strong>${over.length}</strong></p>
+  <h3 class="search-sec-h">📍 ${t('search_local')} (${local.length})</h3>
+  <div class="grid">${homeGridHtml(local, homeLimit)}</div>${homeMoreHtml(local.length, homeLimit, 'local')}
+  <h3 class="search-sec-h">🌏 ${t('search_overseas')} (${over.length})</h3>
+  <div class="grid">${homeGridHtml(over, homeLimitOverseas)}</div>${homeMoreHtml(over.length, homeLimitOverseas, 'overseas')}`;
+}
 function refreshHomeGrids() {
   if (!homeLotsCache) return;
+  const sr = $('#search-results');
+  if (sr) { sr.innerHTML = searchResultsHtml(); bindQbForms(sr); bindMoreButtons(); return; }
   const gLocal = $('#home-grid');
   if (gLocal) {
     const mainAll = homeLotsCache.filter((l) => l.zone === 'main' && l.status === 'active');
@@ -556,12 +598,14 @@ async function pageHome(fromCache) {
   if (homeCatOverseas !== 'all' && !ocatCounts[homeCatOverseas]) homeCatOverseas = 'all';
   const overseasShown = homeFilterSort(homeCatOverseas === 'all' ? overseas : overseas.filter((l) => (l.category || 'Other') === homeCatOverseas));
   let zoneBody;
-  if (homeZone === 'overseas') {
+  if (homeQuery.trim()) {
+    zoneBody = `${homeToolbarHtml()}${rulesStripHtml()}<div id="search-results">${searchResultsHtml()}</div>`;
+  } else if (homeZone === 'overseas') {
     zoneBody = `<section class="overseas-zone solo">
       <h2 class="zone-title"><span class="overseas-badge">OVERSEAS</span>${t('overseas_zone')}</h2>
       <p class="overseas-banner">${t('overseas_banner')}</p>
       <div class="sourcing-banner"><h3>${t('sourcing_title')}</h3><p>${t('sourcing_body')}</p><a class="btn small" href="#/contact">${t('sourcing_btn')}</a></div>
-      ${overseas.length ? `${homeToolbarHtml()}<div class="cat-row"><button class="btn small ${homeCatOverseas === 'all' ? '' : 'secondary'} ocat-btn" data-ocat="all">${t('cat_all')} (${overseas.length})</button>${ocats.map((c) => `<button class="btn small ${homeCatOverseas === c ? '' : 'secondary'} ocat-btn" data-ocat="${esc(c)}">${esc(c)} (${ocatCounts[c]})</button>`).join('')}</div>
+      ${overseas.length ? `${homeToolbarHtml()}${rulesStripHtml()}<div class="cat-row"><button class="btn small ${homeCatOverseas === 'all' ? '' : 'secondary'} ocat-btn" data-ocat="all">${t('cat_all')} (${overseas.length})</button>${ocats.map((c) => `<button class="btn small ${homeCatOverseas === c ? '' : 'secondary'} ocat-btn" data-ocat="${esc(c)}">${esc(c)} (${ocatCounts[c]})</button>`).join('')}</div>
       <div class="grid" id="home-grid-overseas">${homeGridHtml(overseasShown, homeLimitOverseas)}</div><div id="home-more-wrap">${homeMoreHtml(overseasShown.length, homeLimitOverseas, 'overseas')}</div>` : `<p class="note">${t('overseas_empty')}</p>`}
     </section>`;
   } else if (homeZone === 'flash') {
@@ -573,7 +617,7 @@ async function pageHome(fromCache) {
     const soon = [...mainAll].filter((l) => l.ends_at > nowMs()).sort((a, b) => a.ends_at - b.ends_at).slice(0, 8);
     const soonRail = soon.length ? `<h2 class="zone-title soon-h"><span class="dot"></span>${t('ending_soon_h')}</h2>
     <div class="soon-rail">${soon.map((l) => `<a class="soon-card" href="#/lot/${l.id}"><span class="soon-photo"><img src="${esc(l.images[0] || '')}" alt="${esc(l.title)}" loading="lazy"></span><span class="soon-info"><span class="soon-title">${esc(l.title)}</span><span class="soon-meta"><strong>${fmt(l.current_cents)}</strong><span data-ends="${l.ends_at}">${fmtLeft(l.ends_at - nowMs())}</span></span></span></a>`).join('')}</div>` : '';
-    zoneBody = `${soonRail}${homeToolbarHtml()}<div class="cat-row"><button class="btn small ${homeCat === 'all' ? '' : 'secondary'} cat-btn" data-cat="all">${t('cat_all')} (${mainAll.length})</button>${cats.map((c) => `<button class="btn small ${homeCat === c ? '' : 'secondary'} cat-btn" data-cat="${esc(c)}">${esc(c)} (${catCounts[c]})</button>`).join('')}</div>
+    zoneBody = `${soonRail}${homeToolbarHtml()}${rulesStripHtml()}<div class="cat-row"><button class="btn small ${homeCat === 'all' ? '' : 'secondary'} cat-btn" data-cat="all">${t('cat_all')} (${mainAll.length})</button>${cats.map((c) => `<button class="btn small ${homeCat === c ? '' : 'secondary'} cat-btn" data-cat="${esc(c)}">${esc(c)} (${catCounts[c]})</button>`).join('')}</div>
     <h2 class="zone-title"><span class="dot"></span>${t('main_zone')}</h2>
     <p class="overseas-banner">${t('local_banner')}</p>
     <p class="note" style="margin-top:-8px">${t('per_lot_time')}</p>
@@ -585,7 +629,19 @@ async function pageHome(fromCache) {
   paintZoneTabs({ local: mainAll.length, overseas: overseas.length, flash: flash.length });
   bindQbForms(app);
   const hs = $('#home-search');
-  if (hs) hs.addEventListener('input', (e) => { homeQuery = e.target.value; homeLimit = 60; homeLimitOverseas = 60; refreshHomeGrids(); });
+  if (hs) hs.addEventListener('input', (e) => {
+    const wasSearching = !!homeQuery.trim();
+    homeQuery = e.target.value; homeLimit = 60; homeLimitOverseas = 60;
+    if (!!homeQuery.trim() !== wasSearching) {
+      /* Crossing into/out of search mode changes the whole layout (zone
+         view <-> cross-zone results), so re-render the page — then put
+         focus and caret back in the search box so typing can continue. */
+      pageHome(true).then(() => {
+        const s2 = $('#home-search');
+        if (s2) { s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); }
+      });
+    } else refreshHomeGrids();
+  });
   const hsort = $('#home-sort');
   if (hsort) hsort.addEventListener('change', (e) => { homeSort = e.target.value; refreshHomeGrids(); });
   bindMoreButtons();
@@ -606,7 +662,7 @@ async function pageLot(id) {
   serverOffset = data.now - Date.now();
   const lot = data.lot;
   if (lot.status !== 'active') { // storefront only shows live lots
-    app.innerHTML = `<p><a href="#/">${t('back')}</a></p><div class="empty">${t('ended')}</div>`;
+    app.innerHTML = `<p><a href="${homeHash()}">${t('back')}</a></p><div class="empty">${t('ended')}</div>`;
     return;
   }
   document.title = `${lot.title} · Kanstar Daily Auction`;
@@ -618,7 +674,7 @@ async function pageLot(id) {
     ? t('arr_est').replace('__D1__', dFmt(nowMs() + 10 * 864e5)).replace('__D2__', dFmt(nowMs() + 15 * 864e5)) : '';
   let idx = 0;
   app.innerHTML = `
-    <p><a href="#/">${t('back')}</a></p>
+    <p><a href="${homeHash()}">${t('back')}</a></p>
     <div class="detail">
       <div class="gallery">
         <div class="main-photo">
@@ -641,6 +697,10 @@ async function pageLot(id) {
           <div class="kv"><span>${t('category')}</span><span>${esc(lot.category)}</span></div>
           <div class="kv"><span>${t('ends_in')}</span><span class="big-count" data-ends="${lot.ends_at}">${fmtLeft(lot.ends_at - nowMs())}</span></div>
           ${countbar(lot)}
+          <div class="fee-box">
+            <div class="kv"><span>📍 ${t('fee_pickup_at')}</span><strong>${fmt(lot.current_cents)}</strong></div>
+            <div class="kv"><span>🚚 ${t('fee_shipped')}</span><span><strong>${fmt(shipTotalCents(lot))}</strong> <span class="note">(${shipFeeCents(lot) === 0 ? t('fee_free_ship') : t('fee_incl_ship')})</span></span></div>
+          </div>
           <hr class="hr">
           ${ended ? `<p class="ended-tag">${t('ended')}</p>` : `
           ${arrNote ? `<p class="arrival-note">${arrNote}</p>` : ''}
@@ -652,7 +712,7 @@ async function pageLot(id) {
             <p class="note">${t('bid_note')}</p>
             <p class="error" id="bid-err"></p>
             <button class="btn" type="submit">${t('place_bid')}</button>
-          </form>`}
+          </form>${rulesStripHtml()}`}
         </div>
         <div class="panel" style="margin-top:16px">
           <h3 style="margin-top:0">${t('desc')}</h3>
@@ -1398,8 +1458,8 @@ window.addEventListener('load', () => { setTimeout(showInstallBanner, 1500); });
    everything ENDED. Refetch when the tab becomes visible again, on window
    focus, and every 60s; re-render only when something actually changed
    and the visitor is not typing in a form. */
-function homeRouteActive() {
-  const hash = location.hash || '#/';
+function homeRouteActive(hashArg) {
+  const hash = hashArg !== undefined ? hashArg : (location.hash || '#/');
   const parts = hash.replace(/^#\//, '').split('/');
   const known = ['lot', 'my-bids', 'rules', 'contact', 'my-messages', 'checkout', 'seller'];
   return !!ZONE_HASH[hash] || hash === '#/' || hash === '#' || !known.includes(parts[0]);
@@ -1430,9 +1490,16 @@ setInterval(silentHomeRefresh, 60000);
 
 /* ------------------------------- router ------------------------------ */
 function setNav(key) { $$('.main-nav a').forEach((a) => a.classList.toggle('active', a.dataset.nav === key)); }
+/* Scroll memory for the home -> lot -> back trip: leaving the home list
+   for a lot page saves the scroll offset; landing back on home restores
+   it (zone, search query, category and sort already live in module state,
+   so they survive the round trip untouched). */
+let prevHash = '';
+let savedHomeScroll = null;
 async function render() {
   const hash = location.hash || '#/';
   const parts = hash.replace(/^#\//, '').split('/');
+  if (homeRouteActive(prevHash) && parts[0] === 'lot') savedHomeScroll = window.scrollY;
   window.scrollTo(0, 0);
   syncHeaderH();
   updateBidsFab();
@@ -1443,7 +1510,10 @@ async function render() {
   const isHome = !!ZONE_HASH[hash] || hash === '#/' || hash === '#' || !known.includes(parts[0]);
   if (!isHome) hideZoneTabs();
   try {
-    if (isHome) { setNav('home'); await pageHome(); }
+    if (isHome) {
+      setNav('home'); await pageHome();
+      if (savedHomeScroll != null) { window.scrollTo(0, savedHomeScroll); savedHomeScroll = null; }
+    }
     else if (parts[0] === 'lot') { setNav('home'); await pageLot(Number(parts[1])); }
     else if (parts[0] === 'my-bids') { setNav('mybids'); await pageMyBids(); }
     else if (parts[0] === 'rules') { setNav('rules'); pageRules(); }
@@ -1454,6 +1524,7 @@ async function render() {
   } catch (err) {
     app.innerHTML = `<div class="empty">Error: ${esc(err.message || 'failed to load')}</div>`;
   }
+  prevHash = hash;
 }
 window.addEventListener('hashchange', render);
 applyI18nStatic();
